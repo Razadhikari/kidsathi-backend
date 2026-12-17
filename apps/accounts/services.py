@@ -8,6 +8,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.guard import WrongLogin, ensure_not_locked, record_failure, record_success
 from apps.accounts.models import PhoneOTP, User
 from apps.accounts.sms import send_sms
 
@@ -25,7 +26,9 @@ def request_otp(phone_number: str) -> None:
     """Send a login code if this number belongs to an invited, active user.
 
     Always returns quietly so callers can't discover which numbers are registered.
+    A number locked after too many wrong codes gets no new code until the lock ends (HTTP 429).
     """
+    ensure_not_locked(otp_key(phone_number))
     user = User.objects.filter(phone_number=phone_number, is_active=True).first()
     if user is None:
         return
@@ -47,8 +50,20 @@ def request_otp(phone_number: str) -> None:
     send_sms(phone_number, template.format(code=code, minutes=settings.OTP_TTL_SECONDS // 60))
 
 
-def verify_otp(phone_number: str, code: str) -> User | None:
-    """Return the user if the code is right, else None. Each wrong guess counts as an attempt."""
+def otp_key(phone_number: str) -> str:
+    return f"otp:{phone_number}"
+
+
+def verify_otp(phone_number: str, code: str) -> User:
+    """Return the user if the code is right.
+
+    A wrong or expired code raises WrongLogin (400, with tries left); the 3rd wrong try in a row
+    locks this number (LoginLocked, 429) and warns the owner by SMS.
+    """
+    key = otp_key(phone_number)
+    ensure_not_locked(key)
+    user = User.objects.filter(phone_number=phone_number, is_active=True).first()
+
     with transaction.atomic():
         otp = (
             PhoneOTP.objects.select_for_update()
@@ -56,17 +71,20 @@ def verify_otp(phone_number: str, code: str) -> User | None:
             .order_by("-created_at")
             .first()
         )
-        if otp is None or not otp.is_usable:
-            return None
-        if not check_password(code, otp.code_hash):
+        usable = otp is not None and otp.is_usable
+        correct = usable and check_password(code, otp.code_hash)
+        if correct:
+            otp.consumed_at = timezone.now()
+            otp.save(update_fields=["consumed_at"])
+        elif usable:
             otp.attempts += 1
             otp.save(update_fields=["attempts"])
-            return None
-        otp.consumed_at = timezone.now()
-        otp.save(update_fields=["consumed_at"])
 
-    user = User.objects.filter(phone_number=phone_number, is_active=True).first()
-    if user is not None:
-        user.last_login = timezone.now()
-        user.save(update_fields=["last_login"])
+    if not correct or user is None:
+        tries_left = record_failure(key, user)  # raises LoginLocked on the last try
+        raise WrongLogin("The code is wrong or has expired.", "wrong_code", tries_left)
+
+    record_success(key)
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login"])
     return user

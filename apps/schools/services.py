@@ -1,6 +1,9 @@
+from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.accounts.sms import send_sms
 from apps.schools.models import Membership, School
 
 
@@ -24,3 +27,95 @@ def invite_member(
         membership.is_active = True
         membership.save(update_fields=["is_active"])
     return membership
+
+
+INVITE_MESSAGES = {
+    "ne": "नमस्ते {name}! {school} ले तपाईंलाई KidSathi मा {child} को अभिभावकका रूपमा थप्नुभएको छ। "
+    "KidSathi एप डाउनलोड गरी यही मोबाइल नम्बरबाट लगइन गर्नुहोस्।{link}",
+    "en": "Namaste {name}! {school} has added you to KidSathi as {child}'s parent. "
+    "Download the KidSathi app and log in with this mobile number.{link}",
+}
+
+
+def send_parent_invite(*, user: User, school: School, child_name: str) -> None:
+    """SMS telling a parent they were added, and how to log in (no password needed: they get a code)."""
+    template = INVITE_MESSAGES.get(user.preferred_language, INVITE_MESSAGES["ne"])
+    link = f" {settings.APP_DOWNLOAD_URL}" if settings.APP_DOWNLOAD_URL else ""
+    send_sms(
+        user.phone_number,
+        template.format(name=user.full_name or "", school=school.name, child=child_name, link=link),
+    )
+
+
+MAX_PENDING_REQUESTS_PER_NUMBER = 3
+
+
+def create_access_request(
+    *, school: School, phone_number: str, full_name: str, child_name: str, relation: str, message: str
+) -> None:
+    """Store a parent's request to join. Quietly does nothing when there's no need (already a parent here)
+    or when the number is spamming, so the answer never reveals who is registered."""
+    from apps.schools.models import AccessRequest
+
+    if Membership.objects.filter(
+        school=school, user__phone_number=phone_number, role=Membership.Role.PARENT, is_active=True
+    ).exists():
+        return
+    pending = AccessRequest.objects.filter(phone_number=phone_number, status=AccessRequest.Status.PENDING)
+    existing = pending.filter(school=school).first()
+    fields = {"full_name": full_name, "child_name": child_name, "relation": relation, "message": message}
+    if existing:  # asked again: just update the details
+        for name, value in fields.items():
+            setattr(existing, name, value)
+        existing.save()
+        return
+    if pending.count() >= MAX_PENDING_REQUESTS_PER_NUMBER:
+        return
+    AccessRequest.objects.create(school=school, phone_number=phone_number, **fields)
+
+
+class AccessRequestError(Exception):
+    pass
+
+
+def approve_access_request(*, request_obj, child, relation: str, is_primary: bool, approved_by: User):
+    """Create the parent's login, link them to the child and send the SMS invite."""
+    from apps.children.models import ChildGuardian
+    from apps.schools.models import AccessRequest
+
+    with transaction.atomic():
+        request_obj = AccessRequest.objects.select_for_update().get(pk=request_obj.pk)
+        if request_obj.status != AccessRequest.Status.PENDING:
+            raise AccessRequestError("This request was already handled.")
+        membership = invite_member(
+            school=request_obj.school,
+            phone_number=request_obj.phone_number,
+            full_name=request_obj.full_name,
+            role=Membership.Role.PARENT,
+        )
+        _, created = ChildGuardian.objects.update_or_create(
+            child=child, user=membership.user, defaults={"relation": relation, "is_primary": is_primary}
+        )
+        request_obj.status = AccessRequest.Status.APPROVED
+        request_obj.handled_by = approved_by
+        request_obj.handled_at = timezone.now()
+        request_obj.approved_child_id = child.id
+        request_obj.save()
+
+    if created:
+        send_parent_invite(user=membership.user, school=request_obj.school, child_name=child.display_name)
+    return request_obj
+
+
+def reject_access_request(*, request_obj, rejected_by: User):
+    from apps.schools.models import AccessRequest
+
+    with transaction.atomic():
+        request_obj = AccessRequest.objects.select_for_update().get(pk=request_obj.pk)
+        if request_obj.status != AccessRequest.Status.PENDING:
+            raise AccessRequestError("This request was already handled.")
+        request_obj.status = AccessRequest.Status.REJECTED
+        request_obj.handled_by = rejected_by
+        request_obj.handled_at = timezone.now()
+        request_obj.save()
+    return request_obj

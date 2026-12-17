@@ -109,7 +109,7 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "apps.core.schema.KidSathiAutoSchema",
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "PAGE_SIZE": 50,
-    "DEFAULT_THROTTLE_RATES": {"otp": "10/hour"},
+    "DEFAULT_THROTTLE_RATES": {"otp": "10/hour", "access_request": "5/hour", "public": "60/hour"},
 }
 
 SIMPLE_JWT = {
@@ -127,7 +127,13 @@ SPECTACULAR_SETTINGS = {
 # --- OTP / SMS -------------------------------------------------------------
 OTP_LENGTH = 6
 OTP_TTL_SECONDS = int(os.environ.get("OTP_TTL_SECONDS", "300"))
-OTP_MAX_ATTEMPTS = 5
+OTP_MAX_ATTEMPTS = 3
+# Wrong logins (SMS code or password): this many wrong tries lock the login.
+# Each new lock lasts twice as long (max 24 h).
+LOGIN_MAX_ATTEMPTS = int(os.environ.get("LOGIN_MAX_ATTEMPTS", "3"))
+LOGIN_LOCK_MINUTES = int(os.environ.get("LOGIN_LOCK_MINUTES", "15"))
+# Link in the SMS invite to new parents (Play Store / website). Leave empty to send the SMS without a link.
+APP_DOWNLOAD_URL = os.environ.get("APP_DOWNLOAD_URL", "")
 OTP_MAX_PER_HOUR = 5
 # "console" (prints), "locmem" (tests), "sparrow" (Sparrow SMS, Nepal)
 SMS_BACKEND = os.environ.get("SMS_BACKEND", "console")

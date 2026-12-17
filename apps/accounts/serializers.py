@@ -2,6 +2,7 @@ from django.contrib.auth import authenticate
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.guard import WrongLogin, ensure_not_locked, record_failure, record_success
 from apps.accounts.models import User
 from apps.core.phone import InvalidPhoneNumber, normalize_phone
 
@@ -39,11 +40,18 @@ class StaffLoginSerializer(serializers.Serializer):
                 phone = normalize_phone(identifier)
             except InvalidPhoneNumber:
                 phone = None
+
+        # 3 wrong passwords lock this login for a while (unknown logins are counted the same way)
+        key = f"pw:{phone or identifier.lower()}"
+        ensure_not_locked(key)
         user = (
             authenticate(self.context.get("request"), phone_number=phone, password=attrs["password"]) if phone else None
         )
         if user is None:
-            raise serializers.ValidationError("Wrong login details.")
+            owner = User.objects.filter(phone_number=phone).first() if phone else None
+            tries_left = record_failure(key, owner)  # raises LoginLocked on the last try
+            raise WrongLogin("Wrong login details.", "wrong_password", tries_left)
+        record_success(key)
         attrs["user"] = user
         return attrs
 

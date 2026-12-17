@@ -1,14 +1,27 @@
+from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from apps.core.permissions import SCHOOL_ADMIN, STAFF_ROLES, school_roles
 from apps.core.tenancy import get_request_school
 from apps.core.views import SchoolScopedViewSet
-from apps.schools.models import Classroom, Membership, School
-from apps.schools.serializers import ClassroomSerializer, InviteMemberSerializer, MemberSerializer, SchoolSerializer
-from apps.schools.services import invite_member
+from apps.schools.models import AccessRequest, Classroom, Membership, School
+from apps.schools.serializers import (
+    AccessRequestSerializer,
+    ApproveAccessSerializer,
+    ClassroomSerializer,
+    InviteMemberSerializer,
+    MemberSerializer,
+    SchoolSerializer,
+)
+from apps.schools.services import (
+    AccessRequestError,
+    approve_access_request,
+    invite_member,
+    reject_access_request,
+)
 
 
 class SchoolViewSet(viewsets.ModelViewSet):
@@ -77,3 +90,52 @@ class MemberViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.Ge
         s.is_valid(raise_exception=True)
         membership = invite_member(school=school, **s.validated_data)
         return Response(MemberSerializer(membership).data, status=status.HTTP_201_CREATED)
+
+
+class AccessRequestViewSet(SchoolScopedViewSet):
+    """Parents asking to join this school. Admins approve (choosing the child) or reject."""
+
+    queryset = AccessRequest.objects.select_related("handled_by")
+    serializer_class = AccessRequestSerializer
+    permission_classes = [school_roles(read={SCHOOL_ADMIN}, write={SCHOOL_ADMIN})]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        wanted = self.request.query_params.get("status")
+        return qs.filter(status=wanted) if wanted in AccessRequest.Status.values else qs
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed("POST", detail="Parents send requests from the app.")
+
+    @extend_schema(request=ApproveAccessSerializer, responses=AccessRequestSerializer)
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        from apps.children.models import Child
+
+        obj = self.get_object()
+        s = ApproveAccessSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        child = Child.objects.filter(pk=s.validated_data["child"], school=self.school, is_active=True).first()
+        if child is None:
+            raise ValidationError({"child": "Child not found in this school."})
+        try:
+            obj = approve_access_request(
+                request_obj=obj,
+                child=child,
+                relation=s.validated_data["relation"],
+                is_primary=s.validated_data["is_primary"],
+                approved_by=request.user,
+            )
+        except AccessRequestError as err:
+            return Response({"detail": str(err)}, status=status.HTTP_409_CONFLICT)
+        return Response(AccessRequestSerializer(obj).data)
+
+    @extend_schema(request=None, responses=AccessRequestSerializer)
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        try:
+            obj = reject_access_request(request_obj=self.get_object(), rejected_by=request.user)
+        except AccessRequestError as err:
+            return Response({"detail": str(err)}, status=status.HTTP_409_CONFLICT)
+        return Response(AccessRequestSerializer(obj).data)

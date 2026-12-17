@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.schools.models import Classroom, Membership, School
+from apps.schools.models import AccessRequest, Classroom, Membership, School
 
 
 class MembershipInline(admin.TabularInline):
@@ -30,3 +30,10 @@ class MembershipAdmin(admin.ModelAdmin):
     list_display = ["user", "school", "role", "is_active"]
     list_filter = ["role", "is_active", "school"]
     search_fields = ["user__phone_number", "user__full_name"]
+
+
+@admin.register(AccessRequest)
+class AccessRequestAdmin(admin.ModelAdmin):
+    list_display = ["full_name", "phone_number", "child_name", "school", "status", "created_at"]
+    list_filter = ["status", "school"]
+    search_fields = ["phone_number", "full_name", "child_name"]

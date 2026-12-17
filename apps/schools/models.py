@@ -74,3 +74,34 @@ class Classroom(SchoolScopedModel):
 
     def __str__(self):
         return self.name
+
+
+class AccessRequest(SchoolScopedModel):
+    """A parent whose number the school hasn't registered asks to join from the app.
+
+    Anyone can send one, so nothing happens until a school admin checks it (e.g. calls the parent)
+    and approves it by choosing the child. Approving creates the parent's login and sends the SMS invite.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    phone_number = models.CharField(max_length=16, db_index=True)
+    full_name = models.CharField(max_length=150)
+    child_name = models.CharField(max_length=150, help_text="As the parent typed it")
+    relation = models.CharField(max_length=20, blank=True)
+    message = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    handled_at = models.DateTimeField(null=True, blank=True)
+    approved_child_id = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.full_name} ({self.phone_number}) → {self.child_name} [{self.status}]"

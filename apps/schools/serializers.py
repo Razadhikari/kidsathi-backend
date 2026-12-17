@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.accounts.serializers import PhoneField
-from apps.schools.models import Classroom, Membership, School
+from apps.schools.models import AccessRequest, Classroom, Membership, School
 
 
 class SchoolSerializer(serializers.ModelSerializer):
@@ -65,3 +65,50 @@ class InviteMemberSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
     email = serializers.EmailField(required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=Membership.Role.choices)
+
+
+class PublicSchoolSerializer(serializers.ModelSerializer):
+    """The little a stranger may see about a school: enough to pick the right one."""
+
+    class Meta:
+        model = School
+        fields = ["id", "name", "name_ne", "district"]
+        read_only_fields = fields
+
+
+class AccessRequestCreateSerializer(serializers.Serializer):
+    school = serializers.UUIDField()
+    phone_number = PhoneField()
+    full_name = serializers.CharField(max_length=150)
+    child_name = serializers.CharField(max_length=150)
+    relation = serializers.ChoiceField(
+        choices=["mother", "father", "grandparent", "guardian", "other"], required=False, default="other"
+    )
+    message = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+
+
+class AccessRequestSerializer(serializers.ModelSerializer):
+    handled_by_name = serializers.CharField(source="handled_by.full_name", read_only=True, default=None)
+
+    class Meta:
+        model = AccessRequest
+        fields = [
+            "id",
+            "phone_number",
+            "full_name",
+            "child_name",
+            "relation",
+            "message",
+            "status",
+            "handled_by_name",
+            "handled_at",
+            "approved_child_id",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class ApproveAccessSerializer(serializers.Serializer):
+    child = serializers.UUIDField()
+    relation = serializers.ChoiceField(choices=["mother", "father", "grandparent", "guardian", "other"])
+    is_primary = serializers.BooleanField(default=False)
