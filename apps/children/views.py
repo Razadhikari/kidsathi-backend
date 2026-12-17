@@ -134,6 +134,28 @@ class ChildViewSet(SchoolScopedViewSet):
         send_parent_invite(user=link.user, school=self.school, child_name=child.display_name)
         return Response({"detail": "Invite sent."})
 
+    @action(detail=True, methods=["delete"], url_path=r"guardians/(?P<user_id>[0-9a-f-]+)")
+    def remove_guardian(self, request, pk=None, user_id=None):
+        """Take away a parent's app access to this child (e.g. added by mistake, family situation changed).
+
+        The parent also leaves this child's message threads. If they have no other child at this school,
+        their parent role here is switched off, so they no longer see the school's notices either.
+        """
+        from apps.messaging.models import ThreadParticipant
+
+        child = self.get_object()
+        link = child.guardian_links.filter(user_id=user_id).first()
+        if link is None:
+            return Response({"detail": "This person is not a parent of this child."}, status=status.HTTP_404_NOT_FOUND)
+        with transaction.atomic():
+            link.delete()
+            ThreadParticipant.objects.filter(thread__child=child, user_id=user_id).delete()
+            if not ChildGuardian.objects.filter(user_id=user_id, child__school=self.school).exists():
+                Membership.objects.filter(user_id=user_id, school=self.school, role=Membership.Role.PARENT).update(
+                    is_active=False
+                )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class MyChildrenView(generics.ListAPIView):
     """Parents: my children, across every school they attend."""
