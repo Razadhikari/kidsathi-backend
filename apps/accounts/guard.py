@@ -33,13 +33,13 @@ class LoginLocked(APIException):
 
     def __init__(self, seconds: int):
         minutes = max(1, -(-seconds // 60))  # round up
-        super().__init__(
-            detail={
-                "detail": f"Too many wrong tries. Login is locked for {minutes} minutes.",
-                "code": "login_locked",
-                "retry_after_seconds": seconds,
-            }
-        )
+        super().__init__()
+        # Set directly, so numbers stay numbers in the JSON (DRF would turn them into text)
+        self.detail = {
+            "detail": f"Too many wrong tries. Login is locked for {minutes} minutes.",
+            "code": "login_locked",
+            "retry_after_seconds": seconds,
+        }
 
 
 class WrongLogin(APIException):
@@ -49,9 +49,8 @@ class WrongLogin(APIException):
     default_code = "wrong_login"
 
     def __init__(self, message: str, code: str, tries_left: int):
-        super().__init__(
-            detail={"detail": f"{message} {tries_left} tries left.", "code": code, "tries_left": tries_left}
-        )
+        super().__init__()
+        self.detail = {"detail": f"{message} {tries_left} tries left.", "code": code, "tries_left": tries_left}
 
 
 def lock_seconds_left(key: str) -> int:
