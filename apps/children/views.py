@@ -18,7 +18,7 @@ from apps.children.serializers import (
 from apps.core.permissions import SCHOOL_ADMIN, STAFF_ROLES, school_roles
 from apps.core.views import SchoolScopedViewSet
 from apps.schools.models import Membership
-from apps.schools.services import invite_member
+from apps.schools.services import invite_member, send_parent_invite
 
 # Records that make a child's history worth keeping (reverse relation name → label).
 HISTORY = {"invoices": "invoices", "attendance": "attendance", "absences": "absences", "care_logs": "daily logs"}
@@ -111,7 +111,7 @@ class ChildViewSet(SchoolScopedViewSet):
                 full_name=data["full_name"],
                 role=Membership.Role.PARENT,
             )
-            link, _ = ChildGuardian.objects.update_or_create(
+            link, created = ChildGuardian.objects.update_or_create(
                 child=child,
                 user=membership.user,
                 defaults={
@@ -120,7 +120,19 @@ class ChildViewSet(SchoolScopedViewSet):
                     "can_pickup": data["can_pickup"],
                 },
             )
+        if created:  # new parent for this child: tell them by SMS how to log in
+            send_parent_invite(user=membership.user, school=self.school, child_name=child.display_name)
         return Response(GuardianSerializer(link).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path=r"guardians/(?P<user_id>[0-9a-f-]+)/invite")
+    def resend_invite(self, request, pk=None, user_id=None):
+        """Send the SMS invite again, e.g. when a parent lost it or got a new phone."""
+        child = self.get_object()
+        link = child.guardian_links.select_related("user").filter(user_id=user_id).first()
+        if link is None:
+            raise ValidationError({"user_id": "This person is not a parent of this child."})
+        send_parent_invite(user=link.user, school=self.school, child_name=child.display_name)
+        return Response({"detail": "Invite sent."})
 
 
 class MyChildrenView(generics.ListAPIView):

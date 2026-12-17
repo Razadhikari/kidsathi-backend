@@ -40,9 +40,8 @@ class OTPVerifyView(APIView):
     def post(self, request):
         s = OTPVerifySerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        # Wrong code → 400 with "tries_left"; too many wrong codes → 429 "login_locked"
         user = services.verify_otp(s.validated_data["phone_number"], s.validated_data["code"])
-        if user is None:
-            return Response({"detail": "The code is wrong or has expired."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(tokens_for(user))
 
 

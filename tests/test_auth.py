@@ -49,14 +49,19 @@ def test_otp_can_only_be_used_once(api, parent):
     assert api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": code}).status_code == 400
 
 
-def test_otp_locks_after_too_many_wrong_codes(api, parent, settings):
+def test_otp_locks_after_three_wrong_codes(api, parent):
     api.post("/api/v1/auth/otp/request/", {"phone_number": "9800000003"}, format="json")
     code = _code_from_outbox()
     wrong = "000000" if code != "000000" else "111111"
-    for _ in range(settings.OTP_MAX_ATTEMPTS):
-        assert api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": wrong}).status_code == 400
-    # Even the right code no longer works.
-    assert api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": code}).status_code == 400
+
+    r = api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": wrong})
+    assert r.status_code == 400 and r.data["tries_left"] == 2 and r.data["code"] == "wrong_code"
+    r = api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": wrong})
+    assert r.status_code == 400 and r.data["tries_left"] == 1
+    r = api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": wrong})
+    assert r.status_code == 429 and r.data["code"] == "login_locked"
+    # Even the right code no longer works while locked.
+    assert api.post("/api/v1/auth/otp/verify/", {"phone_number": "9800000003", "code": code}).status_code == 429
 
 
 def test_staff_login_with_phone_or_email(api, teacher):

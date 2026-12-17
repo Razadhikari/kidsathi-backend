@@ -84,3 +84,20 @@ class PhoneOTP(models.Model):
         return (
             self.consumed_at is None and self.expires_at > timezone.now() and self.attempts < settings.OTP_MAX_ATTEMPTS
         )
+
+
+class LoginGuard(models.Model):
+    """Counts wrong login tries for one phone number (or email).
+
+    After LOGIN_MAX_ATTEMPTS wrong tries the login is locked for a while; each new lock lasts twice as long.
+    A successful login removes the row.
+    """
+
+    key = models.CharField(max_length=200, unique=True, help_text='e.g. "otp:+9779800000003" or "pw:+977..."')
+    failures = models.PositiveSmallIntegerField(default=0)
+    lock_count = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.key}: {self.failures} wrong, locked until {self.locked_until}"
