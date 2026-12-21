@@ -109,7 +109,7 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "apps.core.schema.KidSathiAutoSchema",
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "PAGE_SIZE": 50,
-    "DEFAULT_THROTTLE_RATES": {"otp": "10/hour", "access_request": "5/hour", "public": "60/hour"},
+    "DEFAULT_THROTTLE_RATES": {"otp": "10/hour", "access_request": "5/hour", "public": "60/hour", "pilot": "5/hour"},
 }
 
 SIMPLE_JWT = {
@@ -123,6 +123,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "School–parent platform for Montessori schools in Nepal",
     "VERSION": "0.1.0",
 }
+
+# --- Pilot requests from the SyntaxEdge website ---------------------------------
+# Shared secret the website sends in X-Pilot-Key. Empty = anyone may post (fine for local dev).
+PILOT_API_KEY = os.environ.get("PILOT_API_KEY", "")
+# Your phone: gets an SMS for every new pilot request. Empty = no SMS.
+PILOT_NOTIFY_PHONE = os.environ.get("PILOT_NOTIFY_PHONE", "")
 
 # --- OTP / SMS -------------------------------------------------------------
 OTP_LENGTH = 6

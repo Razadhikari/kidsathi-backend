@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.accounts.serializers import PhoneField
-from apps.schools.models import AccessRequest, Classroom, Membership, School
+from apps.schools.models import AccessRequest, Classroom, Membership, PilotRequest, School
 
 
 class SchoolSerializer(serializers.ModelSerializer):
@@ -112,3 +112,29 @@ class ApproveAccessSerializer(serializers.Serializer):
     child = serializers.UUIDField()
     relation = serializers.ChoiceField(choices=["mother", "father", "grandparent", "guardian", "other"])
     is_primary = serializers.BooleanField(default=False)
+
+
+class PilotRequestCreateSerializer(serializers.ModelSerializer):
+    """What the SyntaxEdge website sends when a school books a free pilot."""
+
+    phone_number = PhoneField()
+    children_count = serializers.IntegerField(min_value=1, max_value=5000, required=False, allow_null=True)
+
+    class Meta:
+        model = PilotRequest
+        fields = [
+            "school_name",
+            "contact_name",
+            "role",
+            "phone_number",
+            "email",
+            "district",
+            "children_count",
+            "start_month",
+            "message",
+            "language",
+        ]
+        extra_kwargs = {"language": {"required": False}}
+
+    def validate_language(self, value):
+        return value if value in ("en", "ne") else "en"

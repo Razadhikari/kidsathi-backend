@@ -119,3 +119,28 @@ def reject_access_request(*, request_obj, rejected_by: User):
         request_obj.handled_at = timezone.now()
         request_obj.save()
     return request_obj
+
+
+def create_pilot_request(**data):
+    """Save a pilot request, tell the SyntaxEdge team and thank the school by SMS."""
+    from django.conf import settings
+
+    from apps.schools.models import PilotRequest
+
+    req = PilotRequest.objects.create(**data)
+    if settings.PILOT_NOTIFY_PHONE:
+        send_sms(
+            settings.PILOT_NOTIFY_PHONE,
+            f"New KidSathi pilot request: {req.school_name} ({req.district}). {req.contact_name} {req.phone_number}",
+        )
+    if req.language == "ne":
+        thanks = (
+            f"धन्यवाद! {req.school_name} को किडसाथी पाइलट अनुरोध प्राप्त भयो। हामी १–२ कार्यदिनभित्र फोन गर्नेछौं। – SyntaxEdge"
+        )
+    else:
+        thanks = (
+            f"Thank you! We got the KidSathi pilot request for {req.school_name}. "
+            "We will call you within 1-2 working days. - SyntaxEdge"
+        )
+    send_sms(req.phone_number, thanks)
+    return req

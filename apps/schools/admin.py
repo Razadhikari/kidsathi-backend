@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.schools.models import AccessRequest, Classroom, Membership, School
+from apps.schools.models import AccessRequest, Classroom, Membership, PilotRequest, School
 
 
 class MembershipInline(admin.TabularInline):
@@ -37,3 +37,13 @@ class AccessRequestAdmin(admin.ModelAdmin):
     list_display = ["full_name", "phone_number", "child_name", "school", "status", "created_at"]
     list_filter = ["status", "school"]
     search_fields = ["phone_number", "full_name", "child_name"]
+
+
+@admin.register(PilotRequest)
+class PilotRequestAdmin(admin.ModelAdmin):
+    list_display = ["school_name", "district", "contact_name", "phone_number", "children_count", "status", "created_at"]
+    list_filter = ["status", "district", "language"]
+    list_editable = ["status"]
+    search_fields = ["school_name", "contact_name", "phone_number", "email"]
+    readonly_fields = ["created_at", "updated_at"]
+    autocomplete_fields = ["school"]
