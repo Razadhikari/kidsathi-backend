@@ -105,3 +105,51 @@ class AccessRequest(SchoolScopedModel):
 
     def __str__(self):
         return f"{self.full_name} ({self.phone_number}) → {self.child_name} [{self.status}]"
+
+
+class PilotRequest(BaseModel):
+    """A school asks for a free KidSathi pilot from the SyntaxEdge website.
+
+    Not tied to a School yet: we create the school account ourselves after calling them.
+    Handled by the SyntaxEdge team in Django admin.
+    """
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        CONTACTED = "contacted", "Contacted"
+        SCHEDULED = "scheduled", "Training scheduled"
+        STARTED = "started", "Pilot started"
+        DECLINED = "declined", "Not going ahead"
+
+    class Role(models.TextChoices):
+        PRINCIPAL = "principal", "Principal"
+        OWNER = "owner", "Owner"
+        TEACHER = "teacher", "Teacher"
+        OTHER = "other", "Other"
+
+    school_name = models.CharField(max_length=200)
+    contact_name = models.CharField(max_length=150)
+    role = models.CharField(max_length=12, choices=Role.choices, default=Role.PRINCIPAL)
+    phone_number = models.CharField(max_length=16, db_index=True)
+    email = models.EmailField(blank=True)
+    district = models.CharField(max_length=80)
+    children_count = models.PositiveIntegerField(null=True, blank=True)
+    start_month = models.CharField(max_length=40, blank=True, help_text="When they want to start, as they wrote it")
+    message = models.TextField(max_length=1000, blank=True)
+    language = models.CharField(max_length=2, default="en", help_text="Website language they used (en/ne)")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.NEW)
+    notes = models.TextField(blank=True, help_text="Internal notes (calls, training date …)")
+    school = models.ForeignKey(
+        School,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="pilot_requests",
+        help_text="Set this once the school account is created",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.school_name} ({self.district}) – {self.contact_name} [{self.status}]"

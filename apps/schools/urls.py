@@ -12,5 +12,6 @@ router.register("access-requests", views.AccessRequestViewSet, basename="access-
 urlpatterns = [
     path("public/schools/", public_views.PublicSchoolSearchView.as_view(), name="public-schools"),
     path("public/access-requests/", public_views.AccessRequestCreateView.as_view(), name="public-access-request"),
+    path("public/pilot-requests/", public_views.PilotRequestCreateView.as_view(), name="public-pilot-request"),
     *router.urls,
 ]
