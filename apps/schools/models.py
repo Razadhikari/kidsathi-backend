@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.core.models import BaseModel, SchoolScopedModel
@@ -132,7 +133,12 @@ class PilotRequest(BaseModel):
     role = models.CharField(max_length=12, choices=Role.choices, default=Role.PRINCIPAL)
     phone_number = models.CharField(max_length=16, db_index=True)
     email = models.EmailField(blank=True)
+    province = models.CharField(max_length=40, blank=True)
     district = models.CharField(max_length=80)
+    municipality = models.CharField(max_length=120, blank=True, help_text="Municipality or rural municipality")
+    ward = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(33)]
+    )
     children_count = models.PositiveIntegerField(null=True, blank=True)
     start_month = models.CharField(max_length=40, blank=True, help_text="When they want to start, as they wrote it")
     message = models.TextField(max_length=1000, blank=True)
@@ -152,4 +158,4 @@ class PilotRequest(BaseModel):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.school_name} ({self.district}) – {self.contact_name} [{self.status}]"
+        return f"{self.school_name} ({self.municipality or self.district}) – {self.contact_name} [{self.status}]"

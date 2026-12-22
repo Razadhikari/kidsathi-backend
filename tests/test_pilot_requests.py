@@ -14,7 +14,10 @@ def book(api, **extra):
         "contact_name": "Gita Rai",
         "role": "principal",
         "phone_number": "9801234567",
+        "province": "Koshi",
         "district": "Jhapa",
+        "municipality": "Birtamod Municipality",
+        "ward": 5,
         "children_count": 45,
         "start_month": "Baisakh 2084",
         "message": "We want to try attendance and the parent app.",
@@ -36,6 +39,7 @@ def test_school_can_book_a_pilot_without_login(api):
     assert req.phone_number == "+9779801234567"  # normalised
     assert req.status == PilotRequest.Status.NEW
     assert req.language == "en"
+    assert (req.province, req.municipality, req.ward) == ("Koshi", "Birtamod Municipality", 5)
 
 
 def test_school_gets_a_thank_you_sms_in_its_language(api):
@@ -55,7 +59,15 @@ def test_team_is_notified_when_phone_is_set(api, settings):
 
 @pytest.mark.parametrize(
     "field,value",
-    [("school_name", ""), ("contact_name", ""), ("district", ""), ("phone_number", "12345"), ("children_count", 0)],
+    [
+        ("school_name", ""),
+        ("contact_name", ""),
+        ("district", ""),
+        ("phone_number", "12345"),
+        ("children_count", 0),
+        ("ward", 0),
+        ("ward", 34),
+    ],
 )
 def test_bad_or_missing_fields_are_rejected(api, field, value):
     res = book(api, **{field: value})
