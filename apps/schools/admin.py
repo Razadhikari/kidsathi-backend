@@ -41,9 +41,19 @@ class AccessRequestAdmin(admin.ModelAdmin):
 
 @admin.register(PilotRequest)
 class PilotRequestAdmin(admin.ModelAdmin):
-    list_display = ["school_name", "district", "contact_name", "phone_number", "children_count", "status", "created_at"]
-    list_filter = ["status", "district", "language"]
+    list_display = [
+        "school_name",
+        "municipality",
+        "district",
+        "contact_name",
+        "phone_number",
+        "children_count",
+        "start_month",
+        "status",
+        "created_at",
+    ]
+    list_filter = ["status", "province", "district", "language"]
     list_editable = ["status"]
-    search_fields = ["school_name", "contact_name", "phone_number", "email"]
+    search_fields = ["school_name", "contact_name", "phone_number", "email", "municipality"]
     readonly_fields = ["created_at", "updated_at"]
     autocomplete_fields = ["school"]

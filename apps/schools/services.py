@@ -131,7 +131,8 @@ def create_pilot_request(**data):
     if settings.PILOT_NOTIFY_PHONE:
         send_sms(
             settings.PILOT_NOTIFY_PHONE,
-            f"New KidSathi pilot request: {req.school_name} ({req.district}). {req.contact_name} {req.phone_number}",
+            f"New KidSathi pilot request: {req.school_name} ({req.municipality or req.district}, {req.district}). "
+            f"{req.contact_name} {req.phone_number}",
         )
     if req.language == "ne":
         thanks = (
