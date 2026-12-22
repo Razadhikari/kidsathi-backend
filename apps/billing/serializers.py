@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from apps.billing.models import ChildFee, FeeItem, Invoice, InvoiceLine, Payment
 from apps.children.models import Child
-from apps.core.nepali_date import bs_period
+from apps.core.nepali_date import bs_period, to_bs
 
 
 def same_school(obj, context, label):
@@ -84,10 +84,15 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
 
 
 class PaymentSerializer(serializers.ModelSerializer):
+    paid_on_bs = serializers.SerializerMethodField()
+
     class Meta:
         model = Payment
-        fields = ["id", "amount", "method", "paid_on", "reference", "created_at"]
+        fields = ["id", "amount", "method", "paid_on", "paid_on_bs", "reference", "created_at"]
         read_only_fields = fields
+
+    def get_paid_on_bs(self, obj) -> str | None:
+        return to_bs(obj.paid_on)
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
@@ -95,6 +100,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     period = serializers.SerializerMethodField()
     period_ne = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    due_date_bs = serializers.SerializerMethodField()
     lines = InvoiceLineSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
 
@@ -112,6 +118,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "period_ne",
             "issue_date",
             "due_date",
+            "due_date_bs",
             "status",
             "total",
             "amount_paid",
@@ -120,6 +127,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "payments",
         ]
         read_only_fields = fields
+
+    def get_due_date_bs(self, obj) -> str | None:
+        return to_bs(obj.due_date)
 
     def get_period(self, obj) -> str:
         return bs_period(obj.bs_year, obj.bs_month)
