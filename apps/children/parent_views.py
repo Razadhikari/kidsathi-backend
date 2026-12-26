@@ -5,11 +5,14 @@ from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.children.models import Child, ChildConsent, ChildGuardian, ConsentItem
+from apps.children.photo import delete_child_photo, photo_response, save_child_photo
 from apps.children.serializers import ParentChildSerializer
+from apps.core.nepali_date import to_bs
 from apps.core.permissions import STAFF_ROLES, school_roles
 from apps.core.tenancy import get_request_school
 
@@ -72,6 +75,22 @@ def my_child(request, child_id):
     return link.child, link
 
 
+def usual_sleep_minutes(child):
+    """Average nap length over the last 30 days with a recorded wake-up time, or None."""
+    from datetime import datetime, timedelta
+
+    from apps.daily.models import CareLog
+
+    since = timezone.localdate() - timedelta(days=30)
+    naps = CareLog.objects.filter(child=child, kind="nap", date__gte=since, end_time__isnull=False)
+    minutes = [
+        (datetime.combine(n.date, n.end_time) - datetime.combine(n.date, n.time)).seconds // 60
+        for n in naps
+        if n.end_time > n.time
+    ]
+    return round(sum(minutes) / len(minutes)) if minutes else None
+
+
 def _person(user):
     return {"name": user.full_name, "phone": user.phone_number}
 
@@ -87,6 +106,9 @@ class ChildProfileView(APIView):
         return Response(
             {
                 "child": ParentChildSerializer(child).data,
+                "enrolled_on_bs": to_bs(child.enrolled_on),
+                "expected_end_bs": to_bs(child.expected_end_date),
+                "sleep_minutes": usual_sleep_minutes(child),
                 "classroom": {"name": classroom.name, "age_group": classroom.age_group} if classroom else None,
                 "teachers": [{"name": g.full_name} for g in (classroom.guides.all() if classroom else [])],
                 "guardians": [
@@ -259,3 +281,31 @@ class ClassListView(APIView):
         link.share_contact_in_class = s.validated_data["share"]
         link.save(update_fields=["share_contact_in_class", "updated_at"])
         return Response(class_list(child, link))
+
+
+class MyChildPhotoView(APIView):
+    """A parent can see, change or remove their own child's profile photo."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(responses={(200, "image/jpeg"): None})
+    def get(self, request, child_id):
+        child, _ = my_child(request, child_id)
+        return photo_response(child)
+
+    @extend_schema(
+        request={
+            "multipart/form-data": {"type": "object", "properties": {"image": {"type": "string", "format": "binary"}}}
+        },
+        responses={200: None},
+    )
+    def post(self, request, child_id):
+        child, _ = my_child(request, child_id)
+        save_child_photo(child, request.FILES.get("image"))
+        return Response(ParentChildSerializer(child).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, child_id):
+        child, _ = my_child(request, child_id)
+        delete_child_photo(child)
+        return Response(status=204)

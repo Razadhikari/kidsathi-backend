@@ -34,6 +34,7 @@ class ChildSerializer(serializers.ModelSerializer):
     classroom = serializers.PrimaryKeyRelatedField(queryset=Classroom.objects.all(), allow_null=True, required=False)
     contact_phone = PhoneField(required=False, allow_blank=True)
     guardians = GuardianSerializer(source="guardian_links", many=True, read_only=True)
+    has_photo = serializers.SerializerMethodField()
 
     class Meta:
         model = Child
@@ -52,6 +53,8 @@ class ChildSerializer(serializers.ModelSerializer):
             "roll_no",
             "iemis_code",
             "enrolled_on",
+            "expected_end_date",
+            "has_photo",
             "caste_ethnicity",
             "mother_tongue",
             "birth_registration_no",
@@ -114,6 +117,9 @@ class ChildSerializer(serializers.ModelSerializer):
                 data.pop(field, None)
         return data
 
+    def get_has_photo(self, obj) -> bool:
+        return bool(obj.photo)
+
 
 class AddGuardianSerializer(serializers.Serializer):
     phone_number = PhoneField()
@@ -130,6 +136,7 @@ class ParentChildSerializer(serializers.ModelSerializer):
     school_name = serializers.CharField(source="school.name", read_only=True)
     classroom_name = serializers.CharField(source="classroom.name", read_only=True, default=None)
     date_of_birth_bs = serializers.SerializerMethodField()
+    photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Child
@@ -146,8 +153,15 @@ class ParentChildSerializer(serializers.ModelSerializer):
             "classroom_name",
             "allergies",
             "photo_consent",
+            "photo_url",
         ]
         read_only_fields = fields
+
+    def get_photo_url(self, obj) -> str | None:
+        """Protected link (needs the parent's login). ?v changes when a new photo is uploaded."""
+        if not obj.photo:
+            return None
+        return f"/api/v1/my/children/{obj.id}/photo/?v={int(obj.updated_at.timestamp())}"
 
     def get_date_of_birth_bs(self, obj) -> str | None:
         return to_bs(obj.date_of_birth)

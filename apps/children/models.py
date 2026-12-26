@@ -1,7 +1,14 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 
 from apps.core.models import BaseModel, SchoolScopedModel
+
+
+def child_photo_upload_to(instance, filename):
+    """Random file names per school (no child names in paths)."""
+    return f"schools/{instance.school_id}/children/{uuid.uuid4().hex}.jpg"
 
 
 class Child(SchoolScopedModel):
@@ -50,6 +57,13 @@ class Child(SchoolScopedModel):
     roll_no = models.CharField("Roll no.", max_length=10, blank=True)
     iemis_code = models.CharField("IEMIS student code", max_length=20, blank=True)
     enrolled_on = models.DateField(null=True, blank=True)
+    expected_end_date = models.DateField(
+        "Expected last day",
+        null=True,
+        blank=True,
+        help_text="When the child is expected to leave (e.g. starts grade 1)",
+    )
+    photo = models.ImageField(upload_to=child_photo_upload_to, blank=True)
     allergies = models.TextField(blank=True, help_text="Visible to staff and the child's guardians only.")
     photo_consent = models.BooleanField(
         default=False, help_text="Guardians allow the child to appear in shared photos."

@@ -5,9 +5,11 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.children.models import Child, ChildGuardian
+from apps.children.photo import delete_child_photo, photo_response, save_child_photo
 from apps.children.serializers import (
     AddGuardianSerializer,
     ChildSerializer,
@@ -73,6 +75,20 @@ class ChildViewSet(SchoolScopedViewSet):
         child = self.get_object()
         child.is_active = True
         child.save(update_fields=["is_active", "updated_at"])
+        return Response(self.get_serializer(child).data)
+
+    @extend_schema(methods=["GET"], responses={(200, "image/jpeg"): None})
+    @extend_schema(methods=["POST", "DELETE"], responses=ChildSerializer)
+    @action(detail=True, methods=["get", "post", "delete"], parser_classes=[MultiPartParser, FormParser])
+    def photo(self, request, pk=None):
+        """Profile photo. GET for staff; POST (multipart "image") or DELETE for school admins."""
+        child = self.get_object()
+        if request.method == "GET":
+            return photo_response(child)
+        if request.method == "POST":
+            save_child_photo(child, request.FILES.get("image"))
+        else:
+            delete_child_photo(child)
         return Response(self.get_serializer(child).data)
 
     @extend_schema(request=PermanentDeleteSerializer, responses={204: None, 409: None})
