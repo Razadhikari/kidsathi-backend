@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.photos",
     "apps.transport",
     "apps.finance",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
