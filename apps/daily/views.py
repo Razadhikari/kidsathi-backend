@@ -15,8 +15,8 @@ from apps.children.models import Child
 from apps.core.nepali_date import to_bs
 from apps.core.permissions import SCHOOL_ADMIN, STAFF_ROLES, TEACHER, school_roles
 from apps.core.views import SchoolScopedViewSet
-from apps.daily.models import AgendaItem, CareLog
-from apps.daily.serializers import AgendaItemSerializer, CareLogSerializer
+from apps.daily.models import AgendaItem, CareLog, DailyWord
+from apps.daily.serializers import AgendaItemSerializer, CareLogSerializer, DailyWordSerializer
 
 STAFF_WRITE = {SCHOOL_ADMIN, TEACHER}
 
@@ -61,6 +61,23 @@ class AgendaViewSet(SchoolScopedViewSet):
         return qs.filter(classroom_id=classroom) if classroom else qs
 
 
+class DailyWordViewSet(SchoolScopedViewSet):
+    """Staff: word of the day per class (or the whole school). Filters: ?date= ?classroom="""
+
+    queryset = DailyWord.objects.select_related("classroom")
+    serializer_class = DailyWordSerializer
+    permission_classes = [school_roles(read=STAFF_ROLES, write=STAFF_WRITE)]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if getattr(self, "swagger_fake_view", False) or self.action != "list":
+            return qs
+        if self.request.query_params.get("date"):
+            qs = qs.filter(date=date_from_request(self.request))
+        classroom = uuid_param(self.request, "classroom")
+        return qs.filter(classroom_id=classroom) if classroom else qs
+
+
 class CareLogViewSet(SchoolScopedViewSet):
     """Staff: meals, naps, notes per child. List filters: ?date=YYYY-MM-DD (default today), ?child=<id>."""
 
@@ -101,6 +118,11 @@ class MyChildDayView(APIView):
         )
         care_logs = CareLog.objects.filter(child=child, date=day)
         attendance = Attendance.objects.filter(child=child, date=day).first()
+        # The class's own word wins over a whole-school word.
+        words = DailyWord.objects.filter(school=child.school, date=day)
+        word = (words.filter(classroom_id=child.classroom_id).first() if child.classroom_id else None) or words.filter(
+            classroom__isnull=True
+        ).first()
         return Response(
             {
                 "child": {"id": str(child.id), "name": child.display_name},
@@ -109,5 +131,6 @@ class MyChildDayView(APIView):
                 "attendance": AttendanceSerializer(attendance).data if attendance else None,
                 "agenda": AgendaItemSerializer(agenda, many=True).data,
                 "care_logs": CareLogSerializer(care_logs, many=True).data,
+                "word": {"word": word.word, "word_ne": word.word_ne, "note": word.note} if word else None,
             }
         )

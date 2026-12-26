@@ -3,6 +3,7 @@ import uuid
 from django.db.models import Count
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics
@@ -93,6 +94,11 @@ class MyPhotosView(generics.ListAPIView):
         if getattr(self, "swagger_fake_view", False):
             return Photo.objects.none()
         qs = visible_photos(self.request.user).select_related("album").prefetch_related("children")
+        since = (
+            parse_date(self.request.query_params.get("since") or "") if self.request.query_params.get("since") else None
+        )
+        if since:
+            qs = qs.filter(album__date__gte=since)
         child = uuid_param(self.request, "child")
         return qs.filter(children__id=child) if child else qs
 

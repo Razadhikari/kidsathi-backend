@@ -129,7 +129,11 @@ def test_attendance_history_for_a_month(as_user, parent, school, child):
 
     start = bs_month_start(2083, 8)  # Mangsir 2083
     Attendance.objects.create(
-        school=school, child=child, date=start, check_in_at=datetime(start.year, start.month, start.day, 3, 45, tzinfo=UTC), check_out_at=datetime(start.year, start.month, start.day, 10, tzinfo=UTC)
+        school=school,
+        child=child,
+        date=start,
+        check_in_at=datetime(start.year, start.month, start.day, 3, 45, tzinfo=UTC),
+        check_out_at=datetime(start.year, start.month, start.day, 10, tzinfo=UTC),
     )
     Absence.objects.create(
         school=school,
