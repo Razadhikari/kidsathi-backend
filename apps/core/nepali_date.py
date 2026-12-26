@@ -66,3 +66,10 @@ def bs_period(year: int, month: int, lang: str = "en") -> str:
     """e.g. "Mangsir 2083" or "मंसिर 2083"."""
     names = BS_MONTHS_NE if lang == "ne" else BS_MONTHS_EN
     return f"{names[month - 1]} {year}"
+
+
+def bs_month_days(year: int, month: int) -> list[datetime.date]:
+    """Every AD date in a BS month, in order (29–32 days)."""
+    nxt = (year + 1, 1) if month == 12 else (year, month + 1)
+    start, end = bs_month_start(year, month), bs_month_start(*nxt)
+    return [start + datetime.timedelta(days=i) for i in range((end - start).days)]

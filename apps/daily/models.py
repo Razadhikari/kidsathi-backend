@@ -57,3 +57,24 @@ class CareLog(SchoolScopedModel):
 
     def __str__(self):
         return f"{self.child} · {self.date} {self.get_kind_display()}"
+
+
+class DailyWord(SchoolScopedModel):
+    """Word of the day: what the class learns today, so parents can practise it at home."""
+
+    classroom = models.ForeignKey(
+        "schools.Classroom", null=True, blank=True, on_delete=models.CASCADE, related_name="daily_words"
+    )
+    date = models.DateField()
+    word = models.CharField(max_length=80, help_text='e.g. "Butterfly"')
+    word_ne = models.CharField(max_length=80, blank=True, help_text='e.g. "पुतली"')
+    note = models.CharField(max_length=300, blank=True, help_text="A sentence or a tip for parents")
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "classroom", "date"], name="unique_daily_word_per_class_day")
+        ]
+
+    def __str__(self):
+        return f"{self.date} · {self.word}"

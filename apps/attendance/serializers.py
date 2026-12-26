@@ -30,6 +30,7 @@ class AbsenceSerializer(serializers.ModelSerializer):
             "child",
             "child_name",
             "kind",
+            "illness",
             "start_date",
             "end_date",
             "note",
@@ -43,6 +44,11 @@ class AbsenceSerializer(serializers.ModelSerializer):
         end = attrs.get("end_date", getattr(self.instance, "end_date", None))
         if start and end and end < start:
             raise serializers.ValidationError("End date can't be before start date.")
+        if start and end and (end - start).days > 120:
+            raise serializers.ValidationError("An absence can be at most 120 days. Split it up.")
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        if kind != "sick":
+            attrs["illness"] = ""  # an illness only belongs to sick days
         return attrs
 
 

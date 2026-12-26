@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.children.models import Child
-from apps.daily.models import AgendaItem, CareLog
+from apps.daily.models import AgendaItem, CareLog, DailyWord
 from apps.schools.models import Classroom
 
 
@@ -9,6 +9,32 @@ def check_times(attrs, start_key):
     start, end = attrs.get(start_key), attrs.get("end_time")
     if start and end and end < start:
         raise serializers.ValidationError({"end_time": "End time can't be before start time."})
+
+
+class DailyWordSerializer(serializers.ModelSerializer):
+    classroom = serializers.PrimaryKeyRelatedField(queryset=Classroom.objects.all(), allow_null=True, required=False)
+
+    class Meta:
+        model = DailyWord
+        fields = ["id", "classroom", "date", "word", "word_ne", "note"]
+        read_only_fields = ["id"]
+        validators = []  # the one-word-per-class-per-day rule is checked below with a clear message
+
+    def validate_classroom(self, classroom):
+        if classroom is not None and classroom.school_id != self.context["school"].id:
+            raise serializers.ValidationError("Classroom belongs to another school.")
+        return classroom
+
+    def validate(self, attrs):
+        school = self.context["school"]
+        classroom = attrs.get("classroom", getattr(self.instance, "classroom", None))
+        day = attrs.get("date", getattr(self.instance, "date", None))
+        clash = DailyWord.objects.filter(school=school, classroom=classroom, date=day)
+        if self.instance:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError("There is already a word of the day for this class and date.")
+        return attrs
 
 
 class AgendaItemSerializer(serializers.ModelSerializer):
