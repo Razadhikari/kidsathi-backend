@@ -21,6 +21,8 @@ from apps.billing.services import npr
 from apps.children.models import Child
 from apps.core.nepali_date import BS_MONTHS_EN, BS_MONTHS_NE, bs_month_start, bs_period, to_bs
 from apps.finance.models import Expense, ExpenseCategory
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 
 ZERO = Decimal("0")
 FISCAL_START_MONTH = 4  # Shrawan
@@ -278,5 +280,16 @@ def send_fee_reminders(school, child_ids) -> dict:
                 ),
             )
             cache.set(key, True, REMINDER_GAP_SECONDS)
+            notify(
+                [guardian],
+                kind=Notification.Kind.FEE_REMINDER,
+                key=f"fee-reminder:{child.id}:{timezone.localdate().isoformat()}",
+                title=f"Fees unpaid for {child.display_name}: NPR {npr(Decimal(row['total_due']))}",
+                title_ne=f"{child.full_name_ne or child.display_name} को शुल्क बाँकी: रु. {npr(Decimal(row['total_due']))}",
+                body=periods,
+                target="fees",
+                school=school,
+                child=child,
+            )
             sent.append({"child": str(child.id), "child_name": str(child)})
     return {"sent": len(sent), "sent_to": sent, "skipped": skipped}

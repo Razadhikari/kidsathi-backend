@@ -107,9 +107,49 @@ class ChildGuardian(BaseModel):
     relation = models.CharField(max_length=16, choices=Relation.choices)
     is_primary = models.BooleanField(default=False)
     can_pickup = models.BooleanField(default=True)
+    share_contact_in_class = models.BooleanField(
+        default=False, help_text="Show this guardian's name and phone in the class parent list (parent's own choice)."
+    )
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["child", "user"], name="unique_child_guardian")]
 
     def __str__(self):
         return f"{self.user} → {self.child} ({self.get_relation_display()})"
+
+
+class ConsentItem(SchoolScopedModel):
+    """Something a school asks parents to agree to, e.g. photos in the app or trips outside school."""
+
+    code = models.SlugField(max_length=40, help_text='"photos_app" is linked to the photo-sharing rule.')
+    title = models.CharField(max_length=150)
+    title_ne = models.CharField(max_length=150, blank=True)
+    description = models.TextField(blank=True)
+    description_ne = models.TextField(blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["order", "title"]
+        constraints = [models.UniqueConstraint(fields=["school", "code"], name="unique_consent_code_per_school")]
+
+    def __str__(self):
+        return self.title
+
+
+class ChildConsent(BaseModel):
+    """A parent's answer (yes / no) to one consent item for one child."""
+
+    child = models.ForeignKey(Child, on_delete=models.CASCADE, related_name="consents")
+    item = models.ForeignKey(ConsentItem, on_delete=models.CASCADE, related_name="answers")
+    given = models.BooleanField()
+    answered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    answered_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["child", "item"], name="unique_consent_answer")]
+
+    def __str__(self):
+        return f"{self.child} · {self.item} · {'yes' if self.given else 'no'}"
