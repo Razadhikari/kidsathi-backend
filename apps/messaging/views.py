@@ -29,12 +29,12 @@ class ThreadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Thread.objects.none()
-        return (
-            Thread.objects.filter(participants=self.request.user)
-            .select_related("child")
-            .prefetch_related("participants", "participant_links")
-            .distinct()
-        )
+        user = self.request.user
+        threads = Thread.objects.filter(participants=user)
+        if not user.is_superuser:
+            # People who no longer belong to the school can't open its conversations.
+            threads = threads.filter(school__memberships__user=user, school__memberships__is_active=True)
+        return threads.select_related("child").prefetch_related("participants", "participant_links").distinct()
 
     @extend_schema(request=StartThreadSerializer, responses=ThreadSerializer)
     def create(self, request, *args, **kwargs):

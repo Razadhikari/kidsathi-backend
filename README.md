@@ -52,6 +52,7 @@ Or without Docker:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+export DJANGO_DEBUG=true           # without it, DJANGO_SECRET_KEY must be set
 python manage.py migrate           # uses SQLite if DATABASE_URL is not set
 python manage.py runserver
 ```

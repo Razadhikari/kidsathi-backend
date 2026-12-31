@@ -21,6 +21,7 @@ from apps.schools.services import (
     approve_access_request,
     invite_member,
     reject_access_request,
+    remove_member,
 )
 
 
@@ -80,8 +81,7 @@ class MemberViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.Ge
         return qs.filter(role=role) if role else qs
 
     def perform_destroy(self, instance):
-        instance.is_active = False
-        instance.save(update_fields=["is_active"])
+        remove_member(instance)
 
     @action(detail=False, methods=["post"])
     def invite(self, request):

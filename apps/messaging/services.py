@@ -23,7 +23,12 @@ def is_guardian_of(user, child) -> bool:
 def staff_for_child(child) -> list:
     """The child's class guides; if the class has none, the school admins."""
     if child.classroom_id:
-        guides = list(child.classroom.guides.all())
+        # Only guides who still work here: a removed teacher must never join a new conversation.
+        guides = list(
+            child.classroom.guides.filter(
+                memberships__school=child.school, memberships__role__in=STAFF_ROLES, memberships__is_active=True
+            ).distinct()
+        )
         if guides:
             return guides
     admins = Membership.objects.filter(

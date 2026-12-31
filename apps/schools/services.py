@@ -1,10 +1,12 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.sms import send_sms
-from apps.schools.models import Membership, School
+from apps.schools.models import Classroom, Membership, School
 
 
 @transaction.atomic
@@ -27,6 +29,34 @@ def invite_member(
         membership.is_active = True
         membership.save(update_fields=["is_active"])
     return membership
+
+
+@transaction.atomic
+def remove_member(membership: Membership) -> None:
+    """Switch off one role in a school, together with the access that came with it.
+
+    Parent role: they are unlinked from their children at this school.
+    Staff role: they stop being a class guide and leave message threads, except threads about their own children.
+    Safe to repeat, e.g. for someone who was removed before this clean-up existed.
+    """
+    from apps.children.models import ChildGuardian
+    from apps.messaging.models import Thread, ThreadParticipant
+
+    school, user = membership.school, membership.user
+    membership.is_active = False
+    membership.save(update_fields=["is_active", "updated_at"])
+
+    if membership.role == Membership.Role.PARENT:
+        ChildGuardian.objects.filter(user=user, child__school=school).delete()
+
+    # Someone can hold several roles: a teacher or admin who only loses another role keeps classes and threads.
+    guide_roles = [Membership.Role.SCHOOL_ADMIN, Membership.Role.TEACHER]
+    if Membership.objects.filter(user=user, school=school, role__in=guide_roles, is_active=True).exists():
+        return
+    Classroom.guides.through.objects.filter(classroom__school=school, user=user).delete()
+    own_children = ChildGuardian.objects.filter(user=user, child__school=school).values_list("child_id", flat=True)
+    threads = Thread.objects.filter(school=school).exclude(child_id__in=list(own_children))
+    ThreadParticipant.objects.filter(user=user, thread__in=threads).delete()
 
 
 INVITE_MESSAGES = {
@@ -121,13 +151,24 @@ def reject_access_request(*, request_obj, rejected_by: User):
     return request_obj
 
 
+PILOT_SMS_GAP = timedelta(hours=24)
+
+
 def create_pilot_request(**data):
-    """Save a pilot request, tell the SyntaxEdge team and thank the school by SMS."""
+    """Save a pilot request, tell the SyntaxEdge team and thank the school by SMS.
+
+    Repeated requests from the same number within a day are saved, but send no more SMS.
+    """
     from django.conf import settings
 
     from apps.schools.models import PilotRequest
 
+    texted_recently = PilotRequest.objects.filter(
+        phone_number=data["phone_number"], created_at__gte=timezone.now() - PILOT_SMS_GAP
+    ).exists()
     req = PilotRequest.objects.create(**data)
+    if texted_recently:
+        return req
     if settings.PILOT_NOTIFY_PHONE:
         send_sms(
             settings.PILOT_NOTIFY_PHONE,

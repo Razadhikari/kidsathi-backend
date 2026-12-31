@@ -6,6 +6,7 @@ from pathlib import Path
 
 import dj_database_url
 from corsheaders.defaults import default_headers
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -18,8 +19,14 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
 
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me-in-production-please")
 DEBUG = env_bool("DJANGO_DEBUG", False)
+
+# Login tokens are signed with this key. This repository's placeholder keys are public knowledge, so anyone could
+# forge a login with them: outside development the app refuses to start without its own key.
+DEV_SECRET_KEY = "dev-only-insecure-key-change-me-in-production-please"  # noqa: S105
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip() or DEV_SECRET_KEY
+if not DEBUG and SECRET_KEY in {DEV_SECRET_KEY, "change-me"}:
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a long random value (or DJANGO_DEBUG=true for development).")
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 INSTALLED_APPS = [
@@ -111,6 +118,9 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "apps.core.schema.KidSathiAutoSchema",
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "PAGE_SIZE": 50,
+    # How many of our own proxies (nginx, load balancer) stand in front of the app. Rate limits use the visitor's IP
+    # address; without this, a visitor could send a fake X-Forwarded-For header and never be limited.
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
     "DEFAULT_THROTTLE_RATES": {"otp": "10/hour", "access_request": "5/hour", "public": "60/hour", "pilot": "5/hour"},
 }
 
